@@ -1029,8 +1029,22 @@ public class HookEntry implements IXposedHookLoadPackage {
         }
     };
 
+    private static final Runnable DIRECT_RECHECK = () -> {
+        try {
+            Context c = systemContext();
+            if (c == null || isOff()) return;
+            Intent i = new Intent("com.superboyyy.mosfcmfix.CHECK_DIRECT");
+            i.setClassName("com.superboyyy.mosfcmfix", "com.superboyyy.mosfcmfix.DirectFix$Events");
+            c.sendBroadcastAsUser(i, Process.myUserHandle());
+        } catch (Throwable t) { logOnce("direct", "direct check: " + t); }
+    };
+
     private static void onSideNetworkChanged(Context ctx, ConnectivityManager cm, Network network, String what) {
         try {
+            if (sHandler != null && !isOff()) {
+                sHandler.removeCallbacks(DIRECT_RECHECK);
+                sHandler.postDelayed(DIRECT_RECHECK, 5000L);
+            }
             Network def = cm.getActiveNetwork();
             // 默认网络本身变化交给 GMS 自己处理
             if (def == null || def.equals(network)) return;

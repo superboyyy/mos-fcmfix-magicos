@@ -20,13 +20,23 @@
 
 | 功能开关 | 对应配置键 | 说明 |
 | --- | --- | --- |
+| 允许 GMS 直连 | 应用私有偏好 `direct_fix/enabled` | 仅在已验证的荣耀固件上解除主用户 Google Play 服务的省电联网限制，默认关闭 |
 | 阻止锁屏 / 夜间断网 | `block_night_firewall` | 拦截外部进程（PowerGenie）开启 `POWERSAVE` 网络防火墙链，保留 `system_server` 内部原生省电模式调用与关闭防火墙请求 |
 | 推送拉起已停止的应用 | `push_wake` | 为真实 GMS 发出的 `com.google.android.c2dm.intent.RECEIVE` 广播追加 `FLAG_INCLUDE_STOPPED_PACKAGES`，使 `stopped` 状态的应用也能被拉起 |
 | 推送后 30 秒放行 | `delivery_window` | 收到 FCM 后 30 秒内放行目标应用的 Service/Job（解除 `isServiceProxy`、`HN_USER_EXPERIENCE`、`HnJobResourceController` 限制），推迟 PowerGenie/iAware 冻结、唤醒锁代理、强制释放唤醒锁、PowerGenie 小憩转休眠及休眠断网/掐连接；若有系统同步（`SyncManager`）正在运行则自动延长窗口（最长 3 分钟，结束后 3 秒收尾） |
 | Wi-Fi / 数据切换时检查推送 | `reconnect` | 当非默认网络出现或丢失时，向 GMS 发送 `com.google.android.intent.action.MCS_HEARTBEAT` 主动触发心跳检查（5 分钟限频一次），避免假在线 |
 | 应用被停时保留通知 | `keep_notification` | 应用被强行停止（`REASON_PACKAGE_CHANGED`，真卸载除外）或被 iAware 快速清理进程时，保留非静音/非常驻的已有通知 |
 
-所有开关默认开启，在 App 内修改后约 **10 秒内生效，无需重启**。
+其余功能默认开启，原有功能配置约 10 秒生效。
+
+### v0.8.0 · 允许 GMS 直连
+
+在「状态 → 功能」开启，需授予管理应用 Root 权限。状态页显示检查时的网络、GMS 限制状态、累计修复次数与最近修复时间。点击「状态」重新检查。放行范围为主用户 Google Play 服务的全部网络活动，可能增加耗电和流量。模块不提供代理，网络本身仍需能访问推送服务器。
+
+- 仅在主用户、HONOR、设备内置 bpftool、已验证的两项 eBPF 程序标识和映射结构都匹配时生效。动态获取 GMS UID，仅处理已知值 6 → 2，保留 GMS 身份标记。其他值或校验失败时跳过。更换固件后需重新验证。
+- 修改成功后向 GMS 发送心跳。开关、状态页、开机解锁、应用更新和系统调度任务可触发复查。定时任务周期 15 分钟，实际执行时间由 Android 决定。网络变化回调合并 5 秒内的事件，升级后需重启手机让 system_server 加载新版 Hook。Root 脚本由管理应用执行。
+- 关闭独立开关或应用总开关时，仅在本次启动、同一 UID 和映射且有模块修改记录时撤销 2 → 6。执行前请保持 Root 授权，确认恢复后再卸载或撤销授权。若已撤销权限，重新授权并进入状态页复查。外部属性暂停在下次检查时处理。
+- 修复归属和累计记录位于 /data/system/fcmfix-magicos/ 下的 direct.owner、direct.stats。可用 logcat -s MOSDirect 查看操作结果。
 
 ---
 

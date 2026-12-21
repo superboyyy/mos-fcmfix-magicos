@@ -63,7 +63,7 @@ import java.util.Set;
  */
 public class MainActivity extends Activity {
 
-    static final String VERSION = "0.7.1";
+    static final String VERSION = "0.8.0";
     private static final String DIR = "/data/system/fcmfix-magicos";
     private static final String CONFIG = DIR + "/config.properties";
     private static final String EXCLUDE = DIR + "/push_exclude.txt";
@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
     private static final String FCM_RECEIVE = "com.google.android.c2dm.intent.RECEIVE";
 
     private static final String[][] FEATURES = {
-            {"block_night_firewall", "阻止锁屏 / 夜间断网", "锁屏后系统不再切断应用的网络，谷歌推送一直在线"},
+            {"block_night_firewall", "阻止锁屏 / 夜间断网", "阻止省电服务开启夜间网络防火墙"},
             {"push_wake", "推送拉起已停止的应用", "被系统停掉的应用也能收到推送；不需要生效的应用可在「应用」页排除"},
             {"delivery_window", "推送后 30 秒放行", "收到推送后 30 秒内不冻结这个应用、不让手机中途睡着；同步没做完会自动延长，最长 3 分钟。Gmail 始终放行，不受这个开关影响"},
             {"reconnect", "Wi-Fi / 数据切换时检查推送", "Wi-Fi 和移动数据其中一个断开或恢复时，检查谷歌推送是否还连着，避免显示在线却收不到"},
@@ -242,7 +242,9 @@ public class MainActivity extends Activity {
                     + "echo \"LASTPUSH=$(grep 'open window' $L 2>/dev/null | grep -v 'open window uid=' | tail -1)\"\n"
                     + "echo \"OFF=$(getprop " + OFF_PROP + ")\"\n"
                     + "cat " + CONFIG + " 2>/dev/null | sed 's/^/CFG /'\n";
-            final String out = Root.run(script);
+            String direct = DirectFix.check(this);
+            String base = Root.run(script);
+            final String out = base == null ? null : base + "\n" + direct;
             final int[] stopped = countStoppedFcmApps();
             runOnUiThread(() -> {
                 if (mTab == 0 && !isFinishing()) renderStatus(box, out, stopped);
@@ -329,6 +331,15 @@ public class MainActivity extends Activity {
         row2.addView(tile("拦截断网", nz(kv.get("BLOCKS")) + " 次", cOn), tileLp(false));
         box.addView(row2);
 
+        LinearLayout direct = card();
+        String flag = kv.get("DIRECT_FLAGS");
+        boolean clear = "2".equals(flag);
+        String state = clear ? "未限制" : "6".equals(flag) ? "受限" : "无法核验，已跳过";
+        direct.addView(tv("GMS 省电联网限制 · " + state, 16, clear ? cGood : cWarn, true));
+        direct.addView(tv("当前网络  " + kv.getOrDefault("DIRECT_NET", "未知"), 14, cOnVar, false));
+        String[] stats = kv.getOrDefault("DIRECT_STATS", "").split(" ", 2);
+        direct.addView(tv(stats.length == 2 ? "累计修复 " + stats[0] + " 次  ·  最近 " + stats[1] : "尚无修复记录", 14, cOnVar, false));
+        box.addView(direct);
         String last = kv.get("LASTPUSH");
         if (last != null && !last.isEmpty()) {
             LinearLayout lc = card();
@@ -346,8 +357,13 @@ public class MainActivity extends Activity {
         sw.addView(switchRow("总开关", "关闭后所有功能暂停，几秒内生效", !off, on -> new Thread(() -> {
             String r = Root.run("v=" + (on ? "0" : "1") + "; resetprop " + OFF_PROP + " $v 2>/dev/null || setprop " + OFF_PROP + " $v; echo OK");
             toast(r == null ? "需要 root" : (on ? "已启用" : "已暂停"));
-            if (r != null) runOnUiThread(() -> setPill(on ? "运行中" : "已暂停", on ? cGood : cWarn));
+            if (r != null) runOnUiThread(() -> show(0));
         }).start()));
+        sw.addView(divider());
+        sw.addView(switchRow("允许 GMS 直连", "解除荣耀对 Google Play 服务的省电联网限制，可能增加流量和耗电。关闭可恢复。", DirectFix.enabled(this),
+                on -> DirectFix.toggle(this, on, () -> runOnUiThread(() -> {
+                    if (mTab == 0 && !isFinishing()) show(0);
+                }))));
         for (final String[] f : FEATURES) {
             sw.addView(divider());
             sw.addView(switchRow(f[1], f[2], !"0".equals(cfg.getProperty(f[0], "1")), on -> {
